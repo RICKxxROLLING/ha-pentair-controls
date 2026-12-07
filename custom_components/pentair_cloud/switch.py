@@ -91,7 +91,10 @@ class PentairProgramSwitch(PentairEntity, SwitchEntity):
         return active + 1 == self._program and bool(speed)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Start the program."""
+        """Start the program, starting the pump first if it was stopped."""
+        data = self.get_device()
+        if isinstance(data, dict) and get_int_value("d25", data) == 0:
+            await self.coordinator.async_set_fields({"d25": PUMP_START})
         await self.coordinator.async_set_fields(
             {f"zp{self._program}e10": PROGRAM_START}
         )

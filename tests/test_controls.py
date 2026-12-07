@@ -226,3 +226,19 @@ async def test_pump_switch(hass: HomeAssistant, client) -> None:
         blocking=True,
     )
     assert client.set_mock.call_args.args[1:] == (DEVICE_ID, {"d25": "0"})
+
+
+async def test_program_starts_stopped_pump(hass: HomeAssistant, client) -> None:
+    """Starting a program while the pump is stopped starts the pump first."""
+    stopped = copy.deepcopy(DEVICE)
+    stopped["fields"]["d25"]["value"] = "0"
+    client.get_device.side_effect = lambda _id: {"data": copy.deepcopy(stopped)}
+    await _setup(hass)
+    await hass.services.async_call(
+        "switch",
+        "turn_on",
+        {"entity_id": "switch.figtree_pool_slow_program"},
+        blocking=True,
+    )
+    calls = [c.args[2] for c in client.set_mock.call_args_list]
+    assert calls == [{"d25": "1"}, {"zp3e10": "3"}, {"p2": "99"}]
