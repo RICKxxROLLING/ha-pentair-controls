@@ -39,6 +39,7 @@ def _program(number, name, reference, value, exists="1"):
 FIELDS = {
     "s14": _f("1", "Active program number"),
     "s19": _f("864", "Current motor speed"),
+    "d25": _f("1", "Start/stop"),
     "d3": _f("140", "Maximum flow"),
     "d19": _f("20", "Minimum flow"),
     **_program(1, "Quick Clean", 2, 550),
@@ -97,6 +98,7 @@ async def test_entities_created(hass: HomeAssistant, client) -> None:
     numbers = sorted(e.entity_id for e in reg.entities.values() if e.domain == "number")
     assert switches == [
         "switch.figtree_pool_day_program",
+        "switch.figtree_pool_pump",
         "switch.figtree_pool_quick_clean_program",
         "switch.figtree_pool_slow_program",
         "switch.figtree_pool_super_chlor_program",
@@ -211,3 +213,16 @@ async def test_set_device_fields_rejected() -> None:
         pytest.raises(PentairWriteError),
     ):
         set_device_fields(_signing_client(), DEVICE_ID, {"zp2e4": "300"})
+
+
+async def test_pump_switch(hass: HomeAssistant, client) -> None:
+    """The pump switch reads and writes start/stop (d25)."""
+    await _setup(hass)
+    assert hass.states.get("switch.figtree_pool_pump").state == "on"
+    await hass.services.async_call(
+        "switch",
+        "turn_off",
+        {"entity_id": "switch.figtree_pool_pump"},
+        blocking=True,
+    )
+    assert client.set_mock.call_args.args[1:] == (DEVICE_ID, {"d25": "0"})

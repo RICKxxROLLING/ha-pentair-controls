@@ -16,6 +16,9 @@ from .helpers import get_int_value, get_programs
 # zp<n>e10 values the Pentair Home app sends to start and stop a program
 PROGRAM_START = "3"
 PROGRAM_STOP = "2"
+# Pump start/stop (d25): the app's stop button, which also halts the schedule
+PUMP_START = "1"
+PUMP_STOP = "0"
 # The app also sets "Last active program" (p2) when it starts or stops one
 LAST_PROGRAM_STARTED = "99"
 
@@ -25,12 +28,20 @@ async def async_setup_entry(
     config_entry: PentairConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up a switch for each pump program."""
-    entities: list[PentairProgramSwitch] = []
+    """Set up the pump switch and a switch for each pump program."""
+    entities: list[SwitchEntity] = []
     for device_coordinator in config_entry.runtime_data.device_coordinators:
         data = device_coordinator.get_device_data()
         if not data or data.get("deviceType") != "IF31":
             continue
+        entities.append(
+            PentairPumpSwitch(
+                coordinator=device_coordinator,
+                config_entry=config_entry,
+                description=SwitchEntityDescription(key="pump", name="Pump"),
+                device_id=data["deviceId"],
+            )
+        )
         for number, name in get_programs(data):
             entities.append(
                 PentairProgramSwitch(
@@ -50,9 +61,9 @@ class PentairProgramSwitch(PentairEntity, SwitchEntity):
     """Runs one of the pump's programs.
 
     On while the pump is running this program. Turning it on starts the
-    program, which replaces whichever program was running; turning it off
-    stops the pump. The pump's own schedule still starts programs at their
-    set times.
+    program, which replaces whichever program was running. Turning it off
+    hands the pump back to its schedule, so a program scheduled for now keeps
+    it running; use the pump switch to stop it.
     """
 
     def __init__(
@@ -90,3 +101,29 @@ class PentairProgramSwitch(PentairEntity, SwitchEntity):
         """Stop the program."""
         await self.coordinator.async_set_fields({f"zp{self._program}e10": PROGRAM_STOP})
         await self.coordinator.async_set_fields({"p2": str(self._program - 1)})
+
+
+class PentairPumpSwitch(PentairEntity, SwitchEntity):
+    """Starts and stops the pump, as the Pentair Home app's stop button does.
+
+    Off stops the pump and keeps its schedule from starting programs until it
+    is turned back on. Turning a program off instead hands the pump back to
+    its schedule, which may keep it running.
+    """
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return True while the pump is enabled."""
+        if not isinstance(data := self.get_device(), dict):
+            return None
+        if (value := get_int_value("d25", data)) is None:
+            return None
+        return value == 1
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Start the pump."""
+        await self.coordinator.async_set_fields({"d25": PUMP_START})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Stop the pump."""
+        await self.coordinator.async_set_fields({"d25": PUMP_STOP})

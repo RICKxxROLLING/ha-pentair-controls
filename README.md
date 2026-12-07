@@ -65,7 +65,8 @@ Alternatively:
 
 For IntelliFlo3 VSF pumps (`IF31`) this fork adds controls on top of the sensors:
 
-- **`<program> program` switches**, one per program you set up in the Pentair Home app. On while the pump runs that program. Turning one on starts it in place of whatever is running; turning it off stops the pump. The pump's own schedule still starts programs at their set times.
+- **`Pump` switch**: the app's stop button. Off stops the pump and keeps its schedule from starting it until it is turned back on.
+- **`<program> program` switches**, one per program you set up in the Pentair Home app. On while the pump runs that program. Turning one on starts it in place of whatever is running; turning it off hands the pump back to its schedule, which may keep it running. Use the `Pump` switch to stop it.
 - **`<program> target flow` numbers**, one per flow-controlled program, in gallons per minute within the pump's own minimum and maximum.
 
 Changes go through the same unofficial Pentair cloud API the app uses, so Pentair could change or break them. Start and stop send the same fields as the app; setting a target flow has not been confirmed on every pump yet.
