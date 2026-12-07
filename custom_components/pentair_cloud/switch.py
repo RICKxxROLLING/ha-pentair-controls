@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from time import monotonic
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
@@ -9,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import PentairConfigEntry
-from .coordinator import PentairDeviceDataUpdateCoordinator
+from .coordinator import PENDING_TIMEOUT, PentairDeviceDataUpdateCoordinator
 from .entity import PentairEntity
 from .helpers import get_int_value, get_programs
 
@@ -77,6 +78,8 @@ class PentairProgramSwitch(PentairEntity, SwitchEntity):
         """Initialize the switch."""
         super().__init__(coordinator, config_entry, description, device_id)
         self._program = program
+        # Shown after turning off until the pump reports it (or this expires)
+        self._assumed_off_until = 0.0
 
     @property
     def is_on(self) -> bool | None:
@@ -88,20 +91,30 @@ class PentairProgramSwitch(PentairEntity, SwitchEntity):
         speed = get_int_value("s19", data)
         if active is None:
             return None
-        return active + 1 == self._program and bool(speed)
+        running = active + 1 == self._program and (
+            bool(speed) or self.coordinator.is_pending("s14")
+        )
+        if running and self._assumed_off_until > monotonic():
+            return False
+        self._assumed_off_until = 0.0
+        return running
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Start the program, starting the pump first if it was stopped."""
         data = self.get_device()
         if isinstance(data, dict) and get_int_value("d25", data) == 0:
             await self.coordinator.async_set_fields({"d25": PUMP_START})
+        self._assumed_off_until = 0.0
         await self.coordinator.async_set_fields(
-            {f"zp{self._program}e10": PROGRAM_START}
+            {f"zp{self._program}e10": PROGRAM_START},
+            # s14 (active program) counts from zero
+            expected={"s14": str(self._program - 1)},
         )
         await self.coordinator.async_set_fields({"p2": LAST_PROGRAM_STARTED})
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Stop the program."""
+        self._assumed_off_until = monotonic() + PENDING_TIMEOUT
         await self.coordinator.async_set_fields({f"zp{self._program}e10": PROGRAM_STOP})
         await self.coordinator.async_set_fields({"p2": str(self._program - 1)})
 

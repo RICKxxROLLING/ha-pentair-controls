@@ -260,3 +260,56 @@ async def test_speed_target(hass: HomeAssistant, client) -> None:
         blocking=True,
     )
     assert client.set_mock.call_args.args[1:] == (DEVICE_ID, {"zp4e4": "350"})
+
+
+async def test_change_survives_stale_poll(hass: HomeAssistant, client) -> None:
+    """A change isn't reverted by polls that still report the old value."""
+    from custom_components.pentair_cloud import coordinator as coord
+
+    entry = await _setup(hass)
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.figtree_pool_day_target_flow", "value": 30},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "switch",
+        "turn_on",
+        {"entity_id": "switch.figtree_pool_slow_program"},
+        blocking=True,
+    )
+    device_coordinator = entry.runtime_data.device_coordinators[0]
+
+    # The cloud still reports the old target and program
+    await device_coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get("number.figtree_pool_day_target_flow").state == "30.0"
+    assert hass.states.get("switch.figtree_pool_slow_program").state == "on"
+    assert hass.states.get("switch.figtree_pool_day_program").state == "off"
+
+    # Once the cloud reports the change, it is no longer pending
+    reported = copy.deepcopy(DEVICE)
+    reported["fields"]["zp2e4"]["value"] = "300"
+    client.get_device.side_effect = lambda _id: {"data": copy.deepcopy(reported)}
+    await device_coordinator.async_refresh()
+    assert not device_coordinator.is_pending("zp2e4")
+
+    # A change the cloud never reports is dropped after the timeout
+    with patch.object(coord, "monotonic", return_value=1e12):
+        await device_coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert not device_coordinator.is_pending("s14")
+    assert hass.states.get("switch.figtree_pool_day_program").state == "on"
+
+
+async def test_turn_off_stays_off(hass: HomeAssistant, client) -> None:
+    """A program turned off shows off while the cloud catches up."""
+    await _setup(hass)
+    await hass.services.async_call(
+        "switch",
+        "turn_off",
+        {"entity_id": "switch.figtree_pool_day_program"},
+        blocking=True,
+    )
+    assert hass.states.get("switch.figtree_pool_day_program").state == "off"

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import timedelta
 import logging
+from time import monotonic
 from typing import Any
 
 from pypentair import Pentair
@@ -21,6 +22,8 @@ from .helpers import diff_data, is_auth_error
 
 _LOGGER = logging.getLogger(__name__)
 UPDATE_INTERVAL = 30
+# How long a changed value is shown while the cloud still reports the old one
+PENDING_TIMEOUT = 120
 
 
 async def _async_fetch(
@@ -105,6 +108,8 @@ class PentairDeviceDataUpdateCoordinator(DataUpdateCoordinator):
         """Initialize."""
         self.api = client
         self.device_id = device_id
+        # field -> (value, expiry): changes the cloud hasn't reported back yet
+        self._pending: dict[str, tuple[str, float]] = {}
 
         super().__init__(
             hass,
@@ -120,12 +125,20 @@ class PentairDeviceDataUpdateCoordinator(DataUpdateCoordinator):
             return data
         return None
 
-    async def async_set_fields(self, fields: dict[str, str]) -> None:
-        """Send changed fields to the device, then show them until the next poll.
+    def is_pending(self, key: str) -> bool:
+        """Return True while a change to the field awaits the cloud."""
+        pending = self._pending.get(key)
+        return pending is not None and pending[1] > monotonic()
 
-        The cloud answers before the pump has applied the change, so the new
-        values are written into the cached data and a refresh is requested,
-        which confirms (or reverts) them.
+    async def async_set_fields(
+        self, fields: dict[str, str], expected: dict[str, str] | None = None
+    ) -> None:
+        """Send changed fields to the device and show them until it reports them.
+
+        The cloud keeps reporting the old values for a while after a change, so
+        the new values (and any `expected` status fields the change leads to)
+        are kept over the polled data until the cloud reports them, or for
+        PENDING_TIMEOUT seconds.
         """
         try:
             await self.hass.async_add_executor_job(
@@ -138,13 +151,33 @@ class PentairDeviceDataUpdateCoordinator(DataUpdateCoordinator):
                 f"Couldn't change the Pentair device: {err}"
             ) from err
 
+        expiry = monotonic() + PENDING_TIMEOUT
+        for key, value in {**fields, **(expected or {})}.items():
+            self._pending[key] = (str(value), expiry)
         if data := self.get_device_data():
             device_fields = data.get("fields", {})
-            for key, value in fields.items():
+            for key, (value, _) in self._pending.items():
                 if isinstance(field := device_fields.get(key), dict):
                     field["value"] = value
             self.async_set_updated_data(self.data)
-        await self.async_request_refresh()
+
+    def _apply_pending(self, device: dict) -> None:
+        """Overlay pending changes on freshly polled data.
+
+        A change the poll already reports, or that has timed out, is dropped.
+        """
+        fields = (device.get("data") or {}).get("fields", {})
+        now = monotonic()
+        for key, (value, expiry) in list(self._pending.items()):
+            field = fields.get(key)
+            if (
+                not isinstance(field, dict)
+                or expiry <= now
+                or str(field.get("value")) == value
+            ):
+                del self._pending[key]
+            else:
+                field["value"] = value
 
     async def _async_update_data(self):
         """Update data via library, refresh token if necessary."""
@@ -155,5 +188,6 @@ class PentairDeviceDataUpdateCoordinator(DataUpdateCoordinator):
                 old=self.data,
                 new=device,
             )
+            self._apply_pending(device)
             return device
         return None
