@@ -42,6 +42,8 @@ FIELDS = {
     "d25": _f("1", "Start/stop"),
     "d3": _f("140", "Maximum flow"),
     "d19": _f("20", "Minimum flow"),
+    "d2": _f("100", "Maximum speed"),
+    "d18": _f("1", "Minimum speed"),
     **_program(1, "Quick Clean", 2, 550),
     **_program(2, "Day", 2, 450),
     **_program(3, "Slow", 2, 200),
@@ -107,6 +109,7 @@ async def test_entities_created(hass: HomeAssistant, client) -> None:
         "number.figtree_pool_day_target_flow",
         "number.figtree_pool_quick_clean_target_flow",
         "number.figtree_pool_slow_target_flow",
+        "number.figtree_pool_super_chlor_target_speed",
     ]
     # Existing sensors keep their unique ids and are still created
     assert reg.async_get_entity_id("sensor", DOMAIN, f"{DEVICE_ID}-s19")
@@ -242,3 +245,18 @@ async def test_program_starts_stopped_pump(hass: HomeAssistant, client) -> None:
     )
     calls = [c.args[2] for c in client.set_mock.call_args_list]
     assert calls == [{"d25": "1"}, {"zp3e10": "3"}, {"p2": "99"}]
+
+
+async def test_speed_target(hass: HomeAssistant, client) -> None:
+    """A speed program's target reads and writes percent x 10."""
+    await _setup(hass)
+    state = hass.states.get("number.figtree_pool_super_chlor_target_speed")
+    assert state.state == "40.0"
+    assert state.attributes["unit_of_measurement"] == "%"
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.figtree_pool_super_chlor_target_speed", "value": 35},
+        blocking=True,
+    )
+    assert client.set_mock.call_args.args[1:] == (DEVICE_ID, {"zp4e4": "350"})

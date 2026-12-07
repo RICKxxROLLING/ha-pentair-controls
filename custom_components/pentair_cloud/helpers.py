@@ -78,6 +78,7 @@ APP_PROGRAMS = range(1, 10)
 
 # Program reference (zp<n>e3): what the program's value (zp<n>e4) sets
 REFERENCE_FLOW = 2  # value is gallons per minute x 10
+REFERENCE_SPEED = 3  # value is percent of maximum speed x 10
 
 
 def get_raw_value(key: str, data: dict) -> Any:
