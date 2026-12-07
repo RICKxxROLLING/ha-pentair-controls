@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "data": {
+          "username": "[%key:common::config_flow::data::username%]",
+          "password": "[%key:common::config_flow::data::password%]"
+        }
+      },
+      "reauth_confirm": {
+        "description": "[%key:common::config_flow::title::reauth%]",
+        "data": {
+          "username": "[%key:common::config_flow::data::username%]",
+          "password": "[%key:common::config_flow::data::password%]"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
+      "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
+      "unknown": "[%key:common::config_flow::error::unknown%]"
+    },
+    "abort": {
+      "already_configured": "[%key:common::config_flow::abort::already_configured_account%]",
+      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
+      "wrong_account": "The account doesn't match the one configured for this entry."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "battery_level": { "name": "Battery level" },
+      "low_battery": { "name": "Low battery" },
+      "online": { "name": "Online" },
+      "power": { "name": "Power" },
+      "primary_pump": { "name": "Primary pump" },
+      "pump_enabled": { "name": "Pump enabled" },
+      "secondary_pump": { "name": "Secondary pump" },
+      "water_level": { "name": "Water level" }
+    },
+    "sensor": {
+      "average_salt_usage_per_day": { "name": "Average daily salt usage" },
+      "battery_level": { "name": "Battery level" },
+      "device_time": { "name": "Device time" },
+      "last_report": { "name": "Last report" },
+      "motor_speed": { "name": "Motor speed" },
+      "salt_level": { "name": "Salt level" }
+    }
+  }
+}
