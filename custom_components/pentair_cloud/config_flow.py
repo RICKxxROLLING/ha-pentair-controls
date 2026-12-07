@@ -24,7 +24,7 @@ class PentairConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Pentair."""
 
     VERSION = 1
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     async def _async_create_entry(self, user_input: dict[str, Any]) -> ConfigFlowResult:
         """Create the config entry, or update it when reauthenticating."""

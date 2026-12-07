@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntry
 
 from .const import CONF_ID_TOKEN, CONF_REFRESH_TOKEN, DOMAIN
@@ -18,7 +19,7 @@ from .coordinator import (
     PentairDataUpdateCoordinator,
     PentairDeviceDataUpdateCoordinator,
 )
-from .helpers import is_auth_error
+from .helpers import IF31_DEVICE_TYPE, IF31_READABLE_SENSOR_KEYS, is_auth_error
 
 type PentairConfigEntry = ConfigEntry[PentairDataUpdateCoordinator]
 
@@ -114,6 +115,26 @@ async def async_migrate_entry(hass: HomeAssistant, entry: PentairConfigEntry) ->
         hass.config_entries.async_update_entry(
             entry, unique_id=unique_id, minor_version=2
         )
+
+    if entry.minor_version < 3:
+        # 1.3: IntelliFlo3 raw field sensors are disabled by default, as the
+        # readable sensors cover them; disable the ones earlier versions added
+        entity_registry = er.async_get(hass)
+        for reg_entry in er.async_entries_for_config_entry(
+            entity_registry, entry.entry_id
+        ):
+            device_id, _, key = reg_entry.unique_id.rpartition("-")
+            if (
+                reg_entry.domain == "sensor"
+                and IF31_DEVICE_TYPE in device_id
+                and key not in IF31_READABLE_SENSOR_KEYS
+                and reg_entry.disabled_by is None
+            ):
+                entity_registry.async_update_entity(
+                    reg_entry.entity_id,
+                    disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+                )
+        hass.config_entries.async_update_entry(entry, minor_version=3)
 
     return True
 

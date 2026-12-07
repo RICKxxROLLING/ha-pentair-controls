@@ -72,6 +72,15 @@ def diff_data(old: Any, new: Any, path: str = "root") -> dict[str, tuple[Any, An
     return {} if old == new else {path: (old, new)}
 
 
+IF31_DEVICE_TYPE = "IF31"  # IntelliFlo3 variable speed and flow pump
+
+# Sensor keys with readable names and units on IntelliFlo3 pumps (see sensor.py);
+# its other raw field sensors are disabled by default
+IF31_READABLE_SENSOR_KEYS = frozenset(
+    {"active_program", "last_report", "s17", "s18", "s19", "s20", "s26", "s28"}
+    | {"s38", "s39", "s40"}
+)
+
 # The Pentair Home app shows programs 1-9; 10-14 are the pump's external and
 # thermal programs, which the app doesn't let you run.
 APP_PROGRAMS = range(1, 10)

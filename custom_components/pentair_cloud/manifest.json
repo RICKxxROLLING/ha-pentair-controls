@@ -23,5 +23,5 @@
   "requirements": [
     "pypentair==0.5.0"
   ],
-  "version": "0.4.0+controls.4"
+  "version": "0.4.0+controls.5"
 }
