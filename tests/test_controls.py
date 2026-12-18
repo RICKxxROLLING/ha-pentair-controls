@@ -331,3 +331,14 @@ async def test_request_live_data(hass: HomeAssistant, client) -> None:
     # Not a setting, so nothing is kept as pending
     coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
     assert not coordinator.device_coordinators[0].is_pending("appuse")
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("1", "on"), ("0", "off")])
+async def test_pump_enabled(hass: HomeAssistant, client, raw, expected) -> None:
+    """Pump enabled follows s25, which the cloud sends as "0" or "1"."""
+    device = copy.deepcopy(DEVICE)
+    device["fields"]["s25"] = _f(raw, "Pump enabled status")
+    client.get_devices.return_value = {"data": [device]}
+    client.get_device.side_effect = lambda _id: {"data": copy.deepcopy(device)}
+    await _setup(hass)
+    assert hass.states.get("binary_sensor.figtree_pool_pump_enabled").state == expected

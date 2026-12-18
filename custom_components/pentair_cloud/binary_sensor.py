@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import PentairConfigEntry
 from .entity import PentairEntity
-from .helpers import get_field_value
+from .helpers import get_field_value, get_int_value
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -31,7 +31,8 @@ SENSOR_MAP: dict[str | None, tuple[PentairBinarySensorEntityDescription, ...]] =
         PentairBinarySensorEntityDescription(
             key="pump_enabled",
             translation_key="pump_enabled",
-            is_on=lambda data: get_field_value("s25", data),
+            # pypentair converts s25 with bool(), which reads "0" as True
+            is_on=lambda data: get_int_value("s25", data) == 1,
         ),
     ),
     "PPA0": (
