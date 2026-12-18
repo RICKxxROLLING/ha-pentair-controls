@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import PentairConfigEntry
@@ -22,6 +23,19 @@ PUMP_START = "1"
 PUMP_STOP = "0"
 # The app also sets "Last active program" (p2) when it starts or stops one
 LAST_PROGRAM_STARTED = "99"
+
+
+def _raise_if_disabled_at_pump(data: Any) -> None:
+    """Refuse to start a pump that was stopped with its own Stop button.
+
+    That button reports the pump as disabled (s25 = 0) rather than changing
+    Start/Stop (d25). It is used for filter cleaning, when the lid may be
+    open, so only the pump's own Start button may run it again.
+    """
+    if isinstance(data, dict) and get_int_value("s25", data) == 0:
+        raise HomeAssistantError(
+            "The pump was stopped at the pump. Press Start on the pump to run it again."
+        )
 
 
 async def async_setup_entry(
@@ -102,6 +116,7 @@ class PentairProgramSwitch(PentairEntity, SwitchEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Start the program, starting the pump first if it was stopped."""
         data = self.get_device()
+        _raise_if_disabled_at_pump(data)
         if isinstance(data, dict) and get_int_value("d25", data) == 0:
             await self.coordinator.async_set_fields({"d25": PUMP_START})
         self._assumed_off_until = 0.0
@@ -138,6 +153,7 @@ class PentairPumpSwitch(PentairEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Start the pump."""
+        _raise_if_disabled_at_pump(self.get_device())
         await self.coordinator.async_set_fields({"d25": PUMP_START})
 
     async def async_turn_off(self, **kwargs: Any) -> None:

@@ -342,3 +342,23 @@ async def test_pump_enabled(hass: HomeAssistant, client, raw, expected) -> None:
     client.get_device.side_effect = lambda _id: {"data": copy.deepcopy(device)}
     await _setup(hass)
     assert hass.states.get("binary_sensor.figtree_pool_pump_enabled").state == expected
+
+
+@pytest.mark.parametrize(
+    "entity_id", ["switch.figtree_pool_pump", "switch.figtree_pool_day_program"]
+)
+async def test_no_start_when_disabled_at_pump(
+    hass: HomeAssistant, client, entity_id
+) -> None:
+    """A pump stopped with its own Stop button (s25 = 0) is never started."""
+    disabled = copy.deepcopy(DEVICE)
+    disabled["fields"]["s25"] = _f("0", "Pump enabled status")
+    disabled["fields"]["d25"]["value"] = "0"
+    client.get_devices.return_value = {"data": [disabled]}
+    client.get_device.side_effect = lambda _id: {"data": copy.deepcopy(disabled)}
+    await _setup(hass)
+    with pytest.raises(HomeAssistantError, match="stopped at the pump"):
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": entity_id}, blocking=True
+        )
+    assert not client.set_mock.called
