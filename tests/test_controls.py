@@ -313,3 +313,21 @@ async def test_turn_off_stays_off(hass: HomeAssistant, client) -> None:
         blocking=True,
     )
     assert hass.states.get("switch.figtree_pool_day_program").state == "off"
+
+
+async def test_request_live_data(hass: HomeAssistant, client) -> None:
+    """The live-data button sends appuse=1 and polls again."""
+    await _setup(hass)
+    polls = client.get_device.call_count
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.figtree_pool_request_live_data"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert client.set_mock.call_args.args[1:] == (DEVICE_ID, {"appuse": "1"})
+    assert client.get_device.call_count > polls
+    # Not a setting, so nothing is kept as pending
+    coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+    assert not coordinator.device_coordinators[0].is_pending("appuse")

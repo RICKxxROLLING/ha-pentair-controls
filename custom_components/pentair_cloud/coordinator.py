@@ -24,6 +24,8 @@ _LOGGER = logging.getLogger(__name__)
 UPDATE_INTERVAL = 30
 # How long a changed value is shown while the cloud still reports the old one
 PENDING_TIMEOUT = 120
+# What the Pentair Home app sends while it is open (the "appuse" field)
+LIVE_DATA_FIELDS: dict[str, str] = {"appuse": "1"}
 
 
 async def _async_fetch(
@@ -160,6 +162,23 @@ class PentairDeviceDataUpdateCoordinator(DataUpdateCoordinator):
                 if isinstance(field := device_fields.get(key), dict):
                     field["value"] = value
             self.async_set_updated_data(self.data)
+
+    async def async_request_live_data(self) -> None:
+        """Ask the pump to report often for a while, as the app does when open.
+
+        Nothing is shown as pending: the flag is not a setting of the pump.
+        """
+        try:
+            await self.hass.async_add_executor_job(
+                set_device_fields, self.api, self.device_id, LIVE_DATA_FIELDS
+            )
+        except Exception as err:
+            if is_auth_error(err):
+                self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(
+                f"Couldn't request live data from the Pentair device: {err}"
+            ) from err
+        await self.async_request_refresh()
 
     def _apply_pending(self, device: dict) -> None:
         """Overlay pending changes on freshly polled data.
