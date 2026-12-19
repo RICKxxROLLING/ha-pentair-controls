@@ -28,11 +28,16 @@ LAST_PROGRAM_STARTED = "99"
 def _raise_if_disabled_at_pump(data: Any) -> None:
     """Refuse to start a pump that was stopped with its own Stop button.
 
-    That button reports the pump as disabled (s25 = 0) rather than changing
-    Start/Stop (d25). It is used for filter cleaning, when the lid may be
-    open, so only the pump's own Start button may run it again.
+    That button reports the pump as disabled (s25 = 0) while Start/Stop (d25)
+    stays at start. It is used for filter cleaning, when the lid may be open,
+    so only the pump's own Start button may run it again. A stop from the app
+    or Home Assistant (d25 = 0) also reports s25 = 0, and may be undone here.
     """
-    if isinstance(data, dict) and get_int_value("s25", data) == 0:
+    if (
+        isinstance(data, dict)
+        and get_int_value("s25", data) == 0
+        and get_int_value("d25", data) != 0
+    ):
         raise HomeAssistantError(
             "The pump was stopped at the pump. Press Start on the pump to run it again."
         )

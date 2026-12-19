@@ -353,7 +353,6 @@ async def test_no_start_when_disabled_at_pump(
     """A pump stopped with its own Stop button (s25 = 0) is never started."""
     disabled = copy.deepcopy(DEVICE)
     disabled["fields"]["s25"] = _f("0", "Pump enabled status")
-    disabled["fields"]["d25"]["value"] = "0"
     client.get_devices.return_value = {"data": [disabled]}
     client.get_device.side_effect = lambda _id: {"data": copy.deepcopy(disabled)}
     await _setup(hass)
@@ -362,3 +361,18 @@ async def test_no_start_when_disabled_at_pump(
             "switch", "turn_on", {"entity_id": entity_id}, blocking=True
         )
     assert not client.set_mock.called
+
+
+async def test_start_after_app_stop(hass: HomeAssistant, client) -> None:
+    """A stop from the app (d25 = 0) also reports s25 = 0 but may be undone."""
+    stopped = copy.deepcopy(DEVICE)
+    stopped["fields"]["s25"] = _f("0", "Pump enabled status")
+    stopped["fields"]["d25"]["value"] = "0"
+    client.get_devices.return_value = {"data": [stopped]}
+    client.get_device.side_effect = lambda _id: {"data": copy.deepcopy(stopped)}
+    await _setup(hass)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.figtree_pool_day_program"}, blocking=True
+    )
+    calls = [c.args[2] for c in client.set_mock.call_args_list]
+    assert calls[0] == {"d25": "1"}
